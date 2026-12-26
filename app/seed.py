@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -72,6 +72,9 @@ def seed_model(db: Session, config: dict[str, Any]) -> Model:
         model.dataset_version = dataset_version
         model.artifact_path = str(settings.artifacts_dir)
         model.is_active = True
+    db.execute(
+        update(Model).where(Model.is_active.is_(True), Model.id != model.id).values(is_active=False)
+    )
     db.execute(delete(ModelMetric).where(ModelMetric.model_id == model.id))
     for metric_name, metric_value in metrics.items():
         db.add(

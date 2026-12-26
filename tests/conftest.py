@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("DEV_MODE", "true")
+
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
