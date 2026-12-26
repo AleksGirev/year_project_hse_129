@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from app.api.auth import router as auth_router
+from app.api.forward import router as forward_router
 from app.api.health import router as health_router
+from app.api.history import router as history_router
 from app.api.info import router as info_router
 from app.api.models import router as models_router
 from app.api.movies import router as movies_router
@@ -53,6 +55,8 @@ def create_app() -> FastAPI:
     application.include_router(models_router)
     application.include_router(popular_router)
     application.include_router(movies_router)
+    application.include_router(forward_router)
+    application.include_router(history_router)
     return application
 
 
