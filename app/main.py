@@ -40,7 +40,8 @@ class ApiCallMiddleware(BaseHTTPMiddleware):
     def _record(self, request: Request, status_code: int, duration_ms: float) -> None:
         route = request.scope.get("route")
         template = getattr(route, "path", None) or request.url.path
-        db = SessionLocal()
+        session_factory = request.app.state.db_session_factory
+        db = session_factory()
         try:
             db.add(
                 ApiCall(
@@ -86,6 +87,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+    application.state.db_session_factory = SessionLocal
     application.add_middleware(ApiCallMiddleware)
     application.include_router(auth_router)
     application.include_router(info_router)
