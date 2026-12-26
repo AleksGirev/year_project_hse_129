@@ -114,7 +114,7 @@
 | 1 | **Старт и планирование** | Создание чата команды, знакомство с куратором, выбор темы и плана работы на год, создание репозитория и оформление README | 6 октября 2026 | Сделано |
 | 2 | **Разведочный анализ данных (EDA)** | Изучение данных, их особенностей и взаимосвязей между признаками, визуализация, выводы по результатам анализа | ~07 ноября 2026 | В работе |
 | 3 | **Первые ML-модели** | Выбор метрики, обучение базовых ML-моделей, улучшение за счёт работы с данными и подбора гиперпараметров, выводы | ~27 ноября 2026 | Запланировано |
-| 4 | **ML-сервис** | Реализация сервиса на FastAPI: приём данных, инференс обученной модели, возврат результата в заданном формате | ~15 декабря 2026 | Запланировано |
+| 4 | **ML-сервис** | Реализация сервиса на FastAPI: приём данных, инференс обученной модели, возврат результата в заданном формате | ~15 декабря 2026 | Сделано |
 | 🎤 | **Промежуточная защита** | Презентация о проделанной за семестр работе и планах на второй семестр | ~10–15 января 2027 | Запланировано |
 | 5 | **Улучшение ML-модели** | Более сложные модели и архитектуры, работа с признаками, увеличение и очистка данных, анализ результатов | ~15 марта 2027 | Запланировано |
 | 6 | **Нейронные сети** | Применение нейросетей к задаче, сравнение архитектур между собой и с классическими ML-подходами, выводы | ~5 мая 2027 | Запланировано |
@@ -162,21 +162,76 @@
 
 **Цель:** сделать так, чтобы лучшей моделью можно было пользоваться не только в ноутбуке.
 
-Промежуточные этапы:
+**Статус: сделано.** Фактический API (полный контракт — в `/docs`):
 
-1. **Инференс.** Сохранить обученную модель и справочник `movieId → название` в файлы, загружать их при старте сервиса.
-2. **Приём данных и возврат результата.** Написать API на **FastAPI**:
+| Метод | Описание |
+|---|---|
+| `GET /info` | Описание сервиса, активная модель и её метрики |
+| `GET /health` | Готовность: артефакты загружены, БД отвечает |
+| `GET /models` | Версии модели с параметрами и метриками |
+| `POST /forward` | Топ-K фильмов: по `user_id` или по оценкам нового пользователя (`liked_items`) |
+| `GET /history` | История предсказаний с фильтрами и пагинацией |
+| `DELETE /history` | Очистка истории (JWT + админ) |
+| `GET /popular?genre=Comedy&k=10` | Популярные фильмы, в том числе по жанру |
+| `GET /movies/{movie_id}/similar` | Похожие фильмы |
+| `GET /stats` | Статистика вызовов и квантили латентности |
+| `POST /auth/register`, `POST /auth/token` | Регистрация и выдача JWT |
 
-   | Метод | Описание |
-   |---|---|
-   | `GET /health` | Проверка, что сервис работает |
-   | `GET /recommend/{user_id}?k=10` | Топ-K фильмов для пользователя |
-   | `POST /recommend/new_user` | Рекомендации по нескольким оценкам нового пользователя |
-   | `GET /movies/{movie_id}/similar` | Похожие фильмы |
-   | `GET /popular?genre=Comedy` | Популярные фильмы, в том числе по жанру |
+**Как запустить сервис (локально):**
 
-3. **Формат ответа.** Описать формат запросов и ответов через **Pydantic** (список фильмов с `movieId`, названием, жанрами и предсказанной оценкой) и обработать ошибки (неизвестный пользователь или фильм).
-4. Накидать UI для демонстрации на защите.
+```bash
+uv sync                # зависимости из pyproject.toml/uv.lock
+cp .env.example .env   # при необходимости поправить секреты и DATABASE_URL
+make fit               # обучение модели: скачает ml-32m, запишет data/artifacts/
+make migrate           # структура БД
+make seed              # админ/демо-пользователи + модель v1 с метриками
+make run               # uvicorn на http://localhost:8000
+```
+
+БД по умолчанию — Postgres из docker-compose (см. ниже `docker compose up -d db`). Если удобнее без него — укажите в `.env` SQLite: `DATABASE_URL=sqlite:///data/local.db`. Swagger UI: <http://localhost:8000/docs> (кнопка **Authorize** для JWT).
+
+**Как запустить в Docker:**
+
+```bash
+docker compose up --build -d                          # db (посгрес) + app на :8000
+docker compose --profile seed run --rm seed           # сид админ/демо + модель v1
+curl http://localhost:8000/health                     # {"status":"ok",...}
+```
+
+**Обучение и сид БД:**
+
+- обучить модель: `make fit` (запустит `python -m app.ml.train --eval`, скачает MovieLens 32M и запишет артефакты в `data/artifacts/`: каталог, EASE-веса, матрицу похожести, метрики);
+- засидить БД: `make seed` (локально) или `docker compose --profile seed run --rm seed` (внутри стека) — создаёт админа/демо-пользователей и регистрирует модель с метриками из `data/artifacts/config.json` (фолбэк — эталонные значения чекпоинта 3).
+
+**Примеры curl:**
+
+```bash
+BASE=http://localhost:8000
+
+# регистрация
+curl -X POST $BASE/auth/register -H 'Content-Type: application/json' \
+  -d '{"username": "anna", "password": "s3cret"}'
+
+# токен (form-data, как в Swagger Authorize)
+TOKEN=$(curl -s -X POST $BASE/auth/token -d 'username=anna&password=s3cret' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+
+# рекомендации новому пользователю по его оценкам
+curl -X POST $BASE/forward -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"liked_items": [{"movie_id": 4993, "rating": 5.0}], "k": 10}'
+
+# рекомендации вернувшемуся пользователю
+curl -X POST $BASE/forward -H 'Content-Type: application/json' \
+  -d '{"user_id": 123456, "k": 10}'
+
+# история предсказаний
+curl "$BASE/history?limit=10"
+
+# похожие фильмы и популярное
+curl "$BASE/movies/4993/similar?k=5"
+curl "$BASE/popular?genre=Comedy&k=5"
+```
 
 ### 🎤 Промежуточная защита
 
@@ -248,10 +303,29 @@
 
 ## Структура репозитория
 
-Структура будет пополняться по ходу проекта.
-
 ```
-TODO:
+app/
+├── main.py              # фабрика приложения, lifespan (загрузка артефактов), middleware статистики
+├── seed.py              # сид: админ/демо-пользователи, модель v1 с метриками
+├── core/
+│   ├── config.py        # настройки из .env (pydantic-settings)
+│   └── security.py      # JWT (pyjwt), bcrypt, зависимости авторизации
+├── db/
+│   ├── models.py        # ORM: users, models, model_metrics, predictions, api_calls
+│   └── session.py       # engine, сессии, зависимость get_db
+├── schemas/             # Pydantic v2: common, auth, forward, history, models, popular, stats
+├── api/                 # роутеры: info, health, auth, forward, history, models, popular, movies, stats
+├── services/            # бизнес-логика: auth, artifacts, history, recommender, stats
+└── ml/                  # пайплайн модели: train (CLI), model_artifacts, ease_model,
+                         # item_similarity, popularity, user_scoring, rerank, time_split
+alembic/                 # env.py + версии миграций
+tests/                   # conftest.py + pytest: info, auth, validation, forward, stats
+data/artifacts/          # артефакты модели (в .gitignore, создаёт make fit)
+Dockerfile               # python:3.12-slim, non-root
+docker-compose.yml       # postgres:16-alpine + app + сид-профиль
+dockerignore, Makefile, pyproject.toml, uv.lock, .env.example
+rec_model.ipynb          # исследование/прототип модели (чекпоинт 3)
+CHECKPOINT4_PLAN.md      # детальный план чекпоинта 4
 ```
 
 ---
