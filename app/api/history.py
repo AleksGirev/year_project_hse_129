@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Model, Prediction
+from app.core.security import require_admin
+from app.db.models import Model, Prediction, User
 from app.db.session import get_db
 from app.schemas.common import ScoredItem
 from app.schemas.history import HistoryEntry, HistoryResponse
+from app.services.history import delete_predictions
 
 router = APIRouter(tags=["history"])
 
@@ -44,3 +46,18 @@ def get_history(
         for prediction, version in rows
     ]
     return HistoryResponse(total=total or 0, limit=limit, offset=offset, items=items)
+
+
+@router.delete("/history", status_code=status.HTTP_204_NO_CONTENT)
+def delete_history(
+    user_id: int | None = Query(default=None),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> Response:
+    deleted = delete_predictions(db, user_id)
+    if deleted == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No predictions to delete",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
