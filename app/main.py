@@ -1,12 +1,27 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from app.api.auth import router as auth_router
+from app.api.health import router as health_router
+from app.api.info import router as info_router
+from app.api.models import router as models_router
+from app.api.movies import router as movies_router
+from app.api.popular import router as popular_router
+from app.core.config import settings
 from app.core.security import oauth2_scheme
+from app.services.artifacts import load_artifacts
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    load_artifacts(settings.artifacts_dir)
+    yield
 
 
 class RecommenderApi(FastAPI):
@@ -27,8 +42,17 @@ class RecommenderApi(FastAPI):
 
 
 def create_app() -> FastAPI:
-    application = RecommenderApi(title="Movie Recommender API", version="0.1.0")
+    application = RecommenderApi(
+        title="Movie Recommender API",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
     application.include_router(auth_router)
+    application.include_router(info_router)
+    application.include_router(health_router)
+    application.include_router(models_router)
+    application.include_router(popular_router)
+    application.include_router(movies_router)
     return application
 
 
