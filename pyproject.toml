@@ -17,6 +17,7 @@ dependencies = [
     "scipy>=1.13",
     "pandas>=2.2",
     "certifi>=2024.7",
+    "python-multipart>=0.0.9",
 ]
 
 [dependency-groups]
@@ -47,6 +48,9 @@ select = [
     "C4",
     "RUF",
 ]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body", "fastapi.Header"]
 
 [tool.mypy]
 python_version = "3.12"
