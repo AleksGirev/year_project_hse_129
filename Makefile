@@ -1,4 +1,4 @@
-.PHONY: lint format typecheck test seed run fit migrate
+.PHONY: lint format typecheck test seed run fit migrate cli
 
 lint:
 	uv run ruff check .
@@ -23,3 +23,6 @@ seed:
 
 run:
 	uv run uvicorn app.main:app --reload
+
+cli:
+	uv run python -m app.cli
