@@ -1,0 +1,54 @@
+# Обучение модели: на хосте — `make fit` (артефакты попадут в ./data/artifacts).
+# Сид БД: на хосте — `make seed`, или внутри стека — `docker compose --profile seed run --rm seed`.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: movielens
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d movielens"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/movielens
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string-in-prod}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/artifacts:/srv/app/data/artifacts:ro
+    command: sh -c "alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  seed:
+    build: .
+    profiles: ["seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/movielens
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      DEMO_USERNAME: ${DEMO_USERNAME:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo}
+    volumes:
+      - ./data/artifacts:/srv/app/data/artifacts:ro
+    command: sh -c "alembic upgrade head && python -m app.seed"
+
+volumes:
+  pgdata:
