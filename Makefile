@@ -13,7 +13,7 @@ test:
 	uv run pytest
 
 fit:
-	uv run python -m app.ml.fit --eval
+	uv run python -m app.ml.train --eval
 
 migrate:
 	uv run alembic upgrade head
